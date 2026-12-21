@@ -3,7 +3,8 @@
 # SPDX-License-Identifier: BSD-3-Clause
 
 ## YAC coupling configuration to run the real EBFM (via its `ebfm` CLI) against
-## this plugin's ebfm_comin_cpl replay test, in place of test/receiver.c.
+## this plugin's ebfm_comin_coupled replay test, in place of
+## test/replay/ebfm_standin.py.
 ## See README.md, section "Run Plugin with fake data and real EBFM".
 ##
 ## documentation on coupling configuration file can be found here:
@@ -24,9 +25,9 @@ definitions:
     src_lag: 1
     tgt_lag: 1
   components:
-    # This plugin's own YAC component/grid (EBFM_COMIN_COMPONENT_NAME /
-    # ICON_ATMO_GRID_NAME in ebfm_fields.h). Note these are NOT "icon"/
-    # "icon_grid" as used by ebfm_dummy's coupling configs, since main.c
+    # This plugin's own YAC component/grid (--component-name of the plugin /
+    # ICON_GRID_NAME in python/ebfm_comin/coupling/coupling.py). Note these are NOT "icon"/
+    # "icon_grid" as used by ebfm_dummy's coupling configs, since the plugin
     # never defines its own component under that name.
     icon: &icon
       component: "ebfm_comin"
@@ -46,8 +47,8 @@ definitions:
   interp_stacks:
     # Nearest-neighbour with a single source point. Deliberately the cheapest
     # stack that can produce a value everywhere: this setup only exists to
-    # prove the ICON<->EBFM plumbing works, and test/fake.c fills every ICON
-    # cell of a given field with the same constant (test/fake_values.h), so a
+    # prove the ICON<->EBFM plumbing works, and test/replay/fake_icon_fields.py fills every ICON
+    # cell of a given field with the same constant (test/replay/fake_values.py), so a
     # more faithful interpolation would not change any received value. It
     # also means the EBFM mesh's geographic location is irrelevant here.
     # Use a proper stack (with a fallback) for anything but this smoke test.
@@ -59,20 +60,20 @@ definitions:
 timestep_unit: ISO_format
 calendar: proleptic-gregorian
 coupling:
-  ## ICON -> EBFM. All 9 fields main.c defines (ebfm_fields.h) are listed
+  ## ICON -> EBFM. All 9 fields the plugin defines (coupling_ebfm.py) are listed
   ## here, not just the 7 EBFM currently treats as "active". Reason: EBFM's
   ## IconAtmo component (src/ebfm/coupling/components/icon_atmo.py) defines
   ## YAC target fields for all 9 unconditionally, and any field it defines
   ## that is not coupled here fails EBFM's post-enddef consistency check with
   ##   AssertionError: Field '<name>' role mismatch:
   ##     expected 'ExchangeType.TARGET', got 'ExchangeType.NONE'
-  ## (verified by removing `huss` from this list). main.c and test/fake.c
+  ## (verified by removing `huss` from this list). The plugin and fake_icon_fields.py
   ## put/fill all 9 regardless.
   ##
   ## Why coupling_period: PT5M -- it has to divide evenly into both sides'
   ## native field timestep, and PT5M is the only value that satisfies both
   ## for the test_nwp_R02B04 replay data:
-  ##   * ICON side: main.c defines its fields with ICON's dynamics timestep
+  ##   * ICON side: the plugin defines its fields with ICON's dynamics timestep
   ##     (comin_descrdata_get_timesteplength()), which is PT05M in this
   ##     replay data -- see the per-field `timestep:` entries under component
   ##     `ebfm_comin` in the generated out/coupling_config_after_enddef.yaml.

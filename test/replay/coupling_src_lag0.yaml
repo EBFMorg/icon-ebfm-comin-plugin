@@ -1,0 +1,33 @@
+# SPDX-FileCopyrightText: 2026 The ICON EBFM ComIn Plugin Authors
+#
+# SPDX-License-Identifier: BSD-3-Clause
+
+# As coupling.yaml, but with a source lag of 0, which the plugin must reject:
+# it puts at the end of ICON's step, which a lag of 0 labels as the start.
+
+definitions:
+  time_config: &time_config
+    src_lag: 0
+    tgt_lag: 1
+  components:
+    icon: &icon
+      component: ebfm_comin
+      grid: icon_atmos_grid
+    ebfm: &ebfm
+      component: ebfm
+      grid: ebfm_grid
+  interp_stacks:
+    nnn: &nnn
+      interpolation:
+        - nnn:
+            n: 1
+
+timestep_unit: ISO_format
+calendar: proleptic-gregorian
+coupling:
+  - source: *icon
+    target: *ebfm
+    <<: [*time_config, *nnn]
+    coupling_period: PT5M
+    time_reduction: average
+    field: [tas, pr_snow, pr, sfcwind, rsds, rlds, clt, sfcpres, huss]
