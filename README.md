@@ -35,7 +35,7 @@ CI runs `py311` to `py314` and `ebfm`.
 
 ## Replay tests
 
-The replay tests run the plugin in ComIn's replay tool, with [`test/replay/fake_icon_fields.py`](test/replay/fake_icon_fields.py) providing the ICON fields and `ebfm_standin.py` as EBFM. ICON, the plugin, the replay tool and EBFM have to use one MPI and one YAC library. `env/build_dependencies.sh` builds yaxt, YAC (3.22 or newer, with its Python bindings), mpi4py and ComIn (1.0, with its Python adapter and replay tool) into a single prefix, which is also the Python venv the plugin runs in. The machine-specific settings go into an environment script for your machine, which sets the prefix (`EBFM_COMIN_PREFIX`), the source directories (`YAXT_SRC_DIR`, `YAC_SRC_DIR`, `COMIN_SRC_DIR`), the MPI compiler wrappers (`CC`, `CXX`, `FC`) and a Python with a shared libpython (`PYTHON_BASE`), and activates the venv once it exists:
+The replay tests run the plugin in ComIn's replay tool, with [`test/replay/fake_icon_fields.py`](test/replay/fake_icon_fields.py) providing the ICON fields and `ebfm_standin.py` as EBFM. ICON, the plugin, the replay tool and EBFM have to use one MPI and one YAC library. `env/build_dependencies.sh` builds yaxt, YAC (3.22 or newer, with its Python bindings), mpi4py, ComIn (1.0, with its Python adapter and replay tool) and, for ICON, MTIME into a single prefix, which is also the Python venv the plugin runs in. The machine-specific settings go into an environment script for your machine, which sets the prefix (`EBFM_COMIN_PREFIX`), the source directories (`YAXT_SRC_DIR`, `YAC_SRC_DIR`, `COMIN_SRC_DIR`, `MTIME_SRC_DIR`), the MPI compiler wrappers (`CC`, `CXX`, `FC`) and a Python with a shared libpython (`PYTHON_BASE`), and activates the venv once it exists:
 
 ```sh
 source path/to/your_env.sh
@@ -82,16 +82,77 @@ mpiexec -n 1 $EBFM_COMIN_PREFIX/bin/comin_replay replay.nml \
 * `--time-step PT5M` must match ICON's time step in the replay data
 * the directories `output` and `out` must exist
 
-## Use the plugin in ICON
+## Run the plugin in ICON
 
-What ICON needs for the plugin:
+### Which ICON
 
-- ICON built against the YAC, yaxt and ComIn of the prefix above, so that it shares them with the plugin (with `config/generic/gcc.external-yac-cmake` from ICON's `terradt` branch, `--with-external-yac --with-external-yaxt --enable-comin=external`);
-- the AES physics, which provides the fields the plugin reads;
-- some `coupled_to_*` switch in `coupling_mode_nml`, so that ICON initialises YAC; `coupled_to_output = .true.` needs no partner;
-- a `coupling.yaml` that couples the plugin's component `ebfm_comin` on grid `icon_atmos_grid` to EBFM, with a source lag of 1;
-- one `comin_plugin_nml` group with `plugin_library` set to ComIn's Python adapter (`libpython_adapter.so`) and `options` to the path of [`python/ebfm_comin_plugin.py`](python/ebfm_comin_plugin.py);
-- EBFM 0.10.0 or newer on the other side of the coupling.
+- ICON's atmosphere alone (ICON-A, AES physics) coupled to EBFM: ICON `main`, unchanged. Tested with `f39fec3555`.
+- ICON-A, ICON-Land and Elmer/Ice coupled to EBFM: ICON branch `terradt` (tested at `df411eeeb1`), which adds the coupling of EBFM to ICON-Land and of ICON-O to Elmer/Ice. `terradt` also has its own coupling of ICON-A to EBFM; keep it off (`coupled_to_ebfm = .false.` in `coupling_mode_nml`, the default) when the plugin runs.
+
+### Build ICON
+
+ICON has to use the YAC, yaxt and ComIn of a prefix built as for the [replay tests](#replay-tests), so that it shares them with the plugin, and EBFM is installed into the same prefix. A run with EBFM needs a YAC that contains YAC-dev merge request [!781](https://gitlab.dkrz.de/YAC/YAC-dev/-/merge_requests/781) (see "Known problem" below): until a YAC release does, build the prefix from the YAC-dev branch [`py-exit-hook-embedded-host`](https://gitlab.dkrz.de/YAC/YAC-dev/-/tree/py-exit-hook-embedded-host) (`YAC_SRC_DIR`, tested at `07ef2221c`) and yaxt 0.11.5.2 (`YAXT_SRC_DIR`, tag `v0.11.5.2`), the yaxt that YAC's CI uses for it.
+
+With an external YAC, ICON's configure also requires an external MTIME: `env/build_dependencies.sh` builds the MTIME of ICON's `externals/mtime` (`MTIME_SRC_DIR` in the environment script) into the prefix as a static library, which ICON links into its executable as it would link its bundled copy; `env/build_dependencies.sh mtime` adds it to a prefix built without it. [`env/configure_icon.sh`](env/configure_icon.sh) configures ICON from `ICON_SRC_DIR` in `ICON_BUILD_DIR`, both set in the environment script, with ICON's `config/generic/gcc` and the flags of the prefix (`--with-external-yac --with-external-yaxt --with-external-mtime --enable-comin=external`). The steps are tested with ICON `main`:
+
+```sh
+source path/to/your_env.sh
+env/build_dependencies.sh
+pip install /path/to/your/EBFM/checkout
+env/configure_icon.sh
+make -C "$ICON_BUILD_DIR" -j 8
+```
+
+`ldd $ICON_BUILD_DIR/bin/icon` then lists `libyac_*`, `libyaxt_c` and `libcomin` from the prefix.
+
+### Namelists
+
+The plugin reads the AES physics fields (`iforcing = 2` in `run_nml`). ICON initialises YAC, and calls the plugin's coupling entry points, only if a `coupled_to_*` switch is on; `coupled_to_output` needs no partner. ComIn 1.0 reads one `comin_plugin_nml` group per plugin. In ICON's atmosphere namelist:
+
+```
+&coupling_mode_nml
+ coupled_to_output = .true.
+/
+&comin_plugin_nml
+ name           = 'ebfm_comin'
+ plugin_library = '/path/to/prefix/lib/libpython_adapter.so'
+ options        = '/path/to/icon-ebfm-comin-plugin/python/ebfm_comin_plugin.py'
+/
+```
+
+`plugin_library` is ComIn's Python adapter in `EBFM_COMIN_PREFIX`, `options` the plugin's script in this repository.
+
+### Coupling configuration
+
+[`examples/coupling_icon.yaml`](examples/coupling_icon.yaml) couples the plugin's component `ebfm_comin` on ICON's grid `icon_atmos_grid` to EBFM. ICON reads it as `coupling.yaml` from its run directory, EBFM from `--coupler-config`. EBFM gets all 9 fields every 3 hours (`coupling_period: PT3H`, EBFM's default time step), as the average over ICON's time steps (`time_reduction: average`), interpolated first-order conservatively onto its mesh, with the nearest ICON cell for EBFM cells that ICON's cells do not cover completely. The source lag is 1, since the plugin puts at the end of an ICON time step. The coupling period has to be a multiple of ICON's time step and equal to EBFM's `--time-step`. The file sets no start and end date, ICON defines them; its calendar has to be ICON's.
+
+### Start ICON and EBFM
+
+EBFM (0.10.0 or newer) runs as further MPI processes of ICON's `mpiexec`. From an ICON run directory with the namelists above, for a run from 2020-01-01 to 2020-01-02 on EBFM's Greenland example mesh, with `EBFM_REPO_DIR` and `EBFM_COMIN_REPO_DIR` as above:
+
+```sh
+cd path/to/icon/run/directory
+cp $EBFM_COMIN_REPO_DIR/examples/coupling_icon.yaml coupling.yaml
+export OMP_NUM_THREADS=1
+mpiexec -n 4 $ICON_BUILD_DIR/bin/icon \
+      : -n 1 ebfm \
+          --elmer-mesh "$EBFM_REPO_DIR/examples/greenland_mesh_v0/MESH" \
+          --netcdf-dem-mesh-unstructured "$EBFM_REPO_DIR/examples/greenland_mesh_v0/xios_dem.nc" \
+          --elmer-mesh-crs-epsg 3413 \
+          --coupler-config coupling.yaml \
+          --couple-to-icon-atmo \
+          --no-shading \
+          --start-time 2020-01-01T00:00:00Z \
+          --end-time 2020-01-02T00:00:00Z \
+          --time-step PT3H \
+          --output-dir ebfm_output \
+          --output-frequency PT3H \
+          --restart-dir ebfm_restart
+```
+
+* `--start-time` and `--end-time` must match ICON's `experimentStartDate` and `experimentStopDate`
+* `--time-step` must match the `coupling_period` of `coupling.yaml`
+* with a YAC that contains !781, `mpiexec` exits with 0 after EBFM has written its last time step to `ebfm_output` and its restart file to `ebfm_restart`; with any other YAC, see "Known problem" below
 
 Known problem: until a YAC release contains YAC merge request [!781](https://gitlab.dkrz.de/YAC/YAC-dev/-/merge_requests/781) (YAC 3.22 and 3.23 do not), every ICON run with the plugin aborts in ICON's clean-up of YAC, right after the last time step and the plugin's last put. An ICON process ends with SIGABRT (signal 6), and the log shows this yaxt assertion:
 

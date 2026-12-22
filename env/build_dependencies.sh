@@ -4,13 +4,14 @@
 # SPDX-License-Identifier: BSD-3-Clause
 
 # Builds the dependencies of the plugin into ${EBFM_COMIN_PREFIX}, a Python
-# venv: mpi4py, yaxt, YAC with its Python bindings, and ComIn with its Python
-# adapter and replay tool. Run it with an environment script sourced:
+# venv: mpi4py, yaxt, YAC with its Python bindings, ComIn with its Python
+# adapter and replay tool, and the MTIME that ICON needs next to an external
+# YAC. Run it with an environment script sourced:
 #
 #   source path/to/your_env.sh
 #   env/build_dependencies.sh [step ...]
 #
-# Steps: venv yaxt yac comin (default: all, in this order). The build trees
+# Steps: venv yaxt yac comin mtime (default: all, in this order). The build trees
 # go to ${EBFM_COMIN_PREFIX}/build, so the source checkouts stay untouched.
 
 set -eu
@@ -78,9 +79,22 @@ step_comin() {
   make install
 }
 
+# Static, as ICON's bundled MTIME, so that ICON links it into its executable.
+step_mtime() {
+  mkdir -p "${build_root}/mtime" && cd "${build_root}/mtime"
+  cmake "${MTIME_SRC_DIR}" \
+    -DCMAKE_INSTALL_PREFIX="${prefix}" \
+    -DCMAKE_INSTALL_LIBDIR=lib \
+    -DCMAKE_C_COMPILER="${CC}" \
+    -DCMAKE_Fortran_COMPILER="${FC}" \
+    -DBUILD_SHARED_LIBS=OFF
+  make -j "${jobs}"
+  make install
+}
+
 steps=("$@")
 if test ${#steps[@]} -eq 0; then
-  steps=(venv yaxt yac comin)
+  steps=(venv yaxt yac comin mtime)
 fi
 for step in "${steps[@]}"; do
   echo "=== ${step}"

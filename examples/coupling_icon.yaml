@@ -1,0 +1,55 @@
+# SPDX-FileCopyrightText: 2026 The ICON EBFM ComIn Plugin Authors
+#
+# SPDX-License-Identifier: BSD-3-Clause
+
+## YAC coupling configuration for a run of ICON with the plugin and EBFM.
+## ICON reads it as coupling.yaml from its run directory, EBFM with
+## --coupler-config. See README.md, section "Run the plugin in ICON".
+##
+## documentation on coupling configuration file can be found here:
+##  https://dkrz-sw.gitlab-pages.dkrz.de/yac/dd/dfa/yaml_file.html
+
+debug:
+  global_config:
+    enddef:
+      filename: coupling_config_after_enddef.yaml
+      include_definitions: true
+
+definitions:
+  components:
+    # The plugin's component, on ICON's atmosphere grid
+    icon: &icon
+      component: ebfm_comin
+      grid: icon_atmos_grid
+    # EBFM's default component name (--component-name) and its grid
+    ebfm: &ebfm
+      component: ebfm
+      grid: ebfm_grid
+  interp_stacks:
+    # The EBFM mesh is much finer than ICON's grid: every EBFM cell takes the
+    # area-weighted average of the ICON cells it overlaps. A cell that ICON's
+    # cells do not cover completely takes the value of the nearest ICON cell.
+    conservative_nnn: &conservative_nnn
+      interpolation:
+        - conservative:
+            order: 1
+            enforced_conservation: false
+            partial_coverage: false
+            normalisation: fracarea
+        - nnn:
+            n: 1
+
+timestep_unit: ISO_format
+calendar: proleptic-gregorian
+coupling:
+  ## EBFM gets the average of ICON's time steps over each of its own time steps
+  ## (--time-step, default PT3H). The plugin puts at the end of an ICON time
+  ## step, so src_lag has to be 1.
+  - <<: *conservative_nnn
+    source: *icon
+    target: *ebfm
+    coupling_period: PT3H
+    time_reduction: average
+    src_lag: 1
+    tgt_lag: 1
+    field: [tas, pr_snow, pr, sfcwind, rsds, rlds, clt, sfcpres, huss]
