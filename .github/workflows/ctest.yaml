@@ -16,7 +16,7 @@ jobs:
     # instructions, so its libfyaml/NetCDF/OpenMPI packages are known to work.
     runs-on: ubuntu-24.04
     env:
-      YAXT_TAG: v0.12.1
+      YAXT_TAG: gitlab-release/0.12.1
       YAC_TAG: v3.22.1
       # the ComIn of ICON's main branch (externals/comin)
       COMIN_REF: 11f32aebf17bb8793d166e3e5e8169823ba8804e
