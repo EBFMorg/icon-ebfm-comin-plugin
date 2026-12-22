@@ -16,6 +16,7 @@ env:
 
 jobs:
   test:
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
     name: Tests (Python ${{ matrix.python-version }})
     runs-on: ubuntu-24.04
     strategy:
@@ -38,6 +39,7 @@ jobs:
         run: tox
 
   ebfm:
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
     name: Integration test with EBFM
     runs-on: ubuntu-24.04
     steps:
