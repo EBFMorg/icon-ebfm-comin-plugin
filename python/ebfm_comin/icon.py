@@ -8,10 +8,9 @@ The only module of the plugin that imports `comin`. It knows ICON's variables
 and entry points and nothing about YAC; `coupling` knows YAC and nothing about
 ComIn.
 
-The forcing is read from the AES physics, as ICON's own EBFM coupling on the
-`terradt` branch did. The plugin puts at the end of every ICON step, at
-`EP_ATM_INTEGRATE_AFTER`, where ComIn's clock already shows the end of the
-step.
+The forcing is read from the AES physics. The plugin puts at the end of every
+ICON step, at `EP_ATM_INTEGRATE_AFTER`, where ComIn's clock already shows the
+end of the step.
 """
 
 from __future__ import annotations
