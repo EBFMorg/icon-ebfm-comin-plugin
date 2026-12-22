@@ -1,0 +1,52 @@
+# SPDX-FileCopyrightText: 2026 The ICON EBFM ComIn Plugin Authors
+#
+# SPDX-License-Identifier: BSD-3-Clause
+
+name: test
+
+on: [push, pull_request]
+
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  unit:
+    name: Unit tests (Python ${{ matrix.python-version }})
+    runs-on: ubuntu-24.04
+    strategy:
+      matrix:
+        python-version: ["3.11", "3.12", "3.13", "3.14"]
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Install tox
+        run: |
+          python -m pip install --upgrade pip
+          pip install tox tox-gh-actions
+      - name: Run unit tests
+        run: tox -e unit
+
+  yac:
+    name: Tests against YAC
+    runs-on: ubuntu-24.04
+    env:
+      OMPI_MCA_rmaps_base_oversubscribe: 1
+      OMPI_MCA_btl_tcp_if_include: lo
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Install Open MPI
+        run: |
+          sudo apt-get -qq update
+          sudo apt-get -qq install --no-install-recommends openmpi-bin
+      - name: Install tox
+        run: |
+          python -m pip install --upgrade pip
+          pip install tox tox-gh-actions
+      - name: Run tests against YAC
+        run: tox -e yac

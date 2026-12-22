@@ -13,31 +13,41 @@ A ComIn plugin, in Python, that couples ICON to the firn model [EBFM](https://gi
 - [`python/ebfm_comin_plugin.py`](python/ebfm_comin_plugin.py): the script ComIn's Python adapter runs.
 - [`python/ebfm_comin/icon.py`](python/ebfm_comin/icon.py): the ComIn side, the only module that imports `comin`. It reads the AES fields `tas`, `prls`, `prlr`, `sfcwind`, `rsds`, `rlds`, `clt`, `pres_sfc` and `huss`.
 - [`python/ebfm_comin/coupling/`](python/ebfm_comin/coupling): the coupling layer, built like the radiation component of YAC's `examples/coupling_layer`. `coupler_yac.py` is the only module that imports `yac`; `coupling_ebfm.py` is the only one that names EBFM's fields.
-- [`test/`](test): unit tests of the coupling layer, and replay tests that run the plugin in ComIn's replay tool against a stand-in for EBFM.
-- [`env/`](env): environment scripts and the build of the dependencies.
+- [`test/`](test): unit tests of the coupling layer, tests against YAC, and replay tests that run the plugin in ComIn's replay tool, each against a stand-in for EBFM.
+- [`env/`](env): the build of the dependencies of the replay tests and of ICON.
 
-## Environment
+## Run Tests
 
-ICON, the plugin, the replay tool and EBFM have to use one MPI and one YAC library. `env/build_dependencies.sh` builds yaxt, YAC (3.22 or newer, with its Python bindings), mpi4py and ComIn (1.0, with its Python adapter and replay tool) into a single prefix, which is also the Python venv the plugin runs in. The machine-specific settings go into an environment script for your machine, which sets the prefix (`EBFM_COMIN_PREFIX`), the source directories (`YAXT_SRC_DIR`, `YAC_SRC_DIR`, `COMIN_SRC_DIR`), the MPI compiler wrappers (`CC`, `CXX`, `FC`) and a Python with a shared libpython (`PYTHON_BASE`), and activates the venv once it exists. [`env/github.sh`](env/github.sh), the one CI uses, is an example:
+The tests run with [tox](https://tox.wiki):
+
+| tox environment | runs | needs |
+| --- | --- | --- |
+| `unit` | the unit tests of the coupling layer, against a fake coupler | Python only |
+| `yac` | the coupling layer against YAC, without ICON and ComIn: [`test/yac/icon_standin.py`](test/yac/icon_standin.py) runs it as ICON and ComIn would, [`test/replay/ebfm_standin.py`](test/replay/ebfm_standin.py) receives as EBFM. Checks that every field arrives unchanged, that nothing coupled and a source lag other than 1 are errors | Open MPI (`mpiexec`, `libmpi`); the `yac` package comes from PyPI |
+| `replay` | the same cases with the plugin itself, in ComIn's replay tool | the environment below |
+
+```sh
+tox -e unit
+tox -e yac
+```
+
+CI runs `unit` and `yac`.
+
+## Replay tests
+
+The replay tests run the plugin in ComIn's replay tool, with [`test/replay/fake_icon_fields.py`](test/replay/fake_icon_fields.py) providing the ICON fields and `ebfm_standin.py` as EBFM. ICON, the plugin, the replay tool and EBFM have to use one MPI and one YAC library. `env/build_dependencies.sh` builds yaxt, YAC (3.22 or newer, with its Python bindings), mpi4py and ComIn (1.0, with its Python adapter and replay tool) into a single prefix, which is also the Python venv the plugin runs in. The machine-specific settings go into an environment script for your machine, which sets the prefix (`EBFM_COMIN_PREFIX`), the source directories (`YAXT_SRC_DIR`, `YAC_SRC_DIR`, `COMIN_SRC_DIR`), the MPI compiler wrappers (`CC`, `CXX`, `FC`) and a Python with a shared libpython (`PYTHON_BASE`), and activates the venv once it exists:
 
 ```sh
 source path/to/your_env.sh
 env/build_dependencies.sh
+tox -e replay
 ```
 
-## Run Tests
+`tox -e replay` sets up the replay tests with ComIn's CMake functions and runs them with `ctest`. The first run downloads ComIn's `test_nwp_R02B04` replay data from [gitlab.dkrz.de](https://gitlab.dkrz.de), so it needs network access. ComIn's installed CMake package is not usable (its targets are exported as `ComIn::ComIn::ComIn`), so the tests use ComIn's build tree.
 
-The first run downloads ComIn's `test_nwp_R02B04` replay data from [gitlab.dkrz.de](https://gitlab.dkrz.de), so it needs network access. ComIn's installed CMake package is not usable (its targets are exported as `ComIn::ComIn::ComIn`), so the tests use ComIn's build tree, which has to be given as `-D`:
-
-```sh
-source path/to/your_env.sh
-mkdir build && cd build && cmake .. -DComIn_DIR=$EBFM_COMIN_PREFIX/build/comin && ctest
-```
-
-| test | checks |
+| replay test | checks |
 | --- | --- |
-| `coupling_layer_unit_tests` | the coupling layer against a fake coupler, without MPI, YAC or ComIn |
-| `ebfm_comin_coupled` | the plugin in the replay tool sends every field at every exchange; [`test/replay/ebfm_standin.py`](test/replay/ebfm_standin.py) receives the values [`test/replay/fake_icon_fields.py`](test/replay/fake_icon_fields.py) wrote |
+| `ebfm_comin_coupled` | the plugin sends every field at every exchange, and the stand-in receives the values `fake_icon_fields.py` wrote |
 | `ebfm_comin_uncoupled` | a run with nothing coupled to the plugin stops with a configuration error |
 | `ebfm_comin_src_lag0` | a source lag other than 1 stops the run at the first exchange |
 
@@ -50,16 +60,16 @@ source path/to/your_env.sh
 pip install /path/to/your/EBFM/checkout
 ```
 
-Run it from this repository's `build/ebfm_comin_coupled` test directory, with `EBFM_REPO_DIR` pointing at the EBFM checkout for its bundled example mesh:
+Run it from the directory of the `ebfm_comin_coupled` test, which `tox -e replay` sets up, with `EBFM_REPO_DIR` pointing at the EBFM checkout for its bundled example mesh and `EBFM_COMIN_REPO_DIR` at this repository:
 
 ```sh
-cd build/ebfm_comin_coupled
+cd $EBFM_COMIN_REPO_DIR/.tox/replay/tmp/build/ebfm_comin_coupled
 rm -rf output out && mkdir output out
 mpiexec -n 1 $EBFM_COMIN_PREFIX/bin/comin_replay ebfm_comin_coupled.nml \
       : -n 1 ebfm \
           --elmer-mesh "$EBFM_REPO_DIR/examples/elmer_wo_DEM/MESH" \
           --elmer-mesh-crs-epsg 3413 \
-          --coupler-config ../../examples/coupling.yaml \
+          --coupler-config "$EBFM_COMIN_REPO_DIR/examples/coupling.yaml" \
           --couple-to-icon-atmo \
           --no-shading \
           --start-time "2014-06-01T00:00:00" \

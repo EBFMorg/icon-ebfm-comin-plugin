@@ -1,0 +1,36 @@
+# SPDX-FileCopyrightText: 2026 The ICON EBFM ComIn Plugin Authors
+#
+# SPDX-License-Identifier: BSD-3-Clause
+
+[build-system]
+requires = ["setuptools >= 77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "icon-ebfm-comin-plugin"
+version = "0.0.1"
+description = "ComIn plugin that couples ICON to the firn model EBFM through YAC"
+readme = "README.md"
+license = "BSD-3-Clause"
+requires-python = ">=3.11"
+dependencies = [
+    "numpy",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest >= 7.0",
+    "pytest-cov",
+    "tox >= 4.0",
+    "tox-gh-actions",
+]
+yac = [
+    "yac >= 3.22",
+]
+
+[tool.setuptools]
+package-dir = {"" = "python"}
+packages = ["ebfm_comin", "ebfm_comin.coupling"]
+
+[tool.pytest.ini_options]
+testpaths = ["test/python"]

@@ -2,29 +2,20 @@
 #
 # SPDX-License-Identifier: BSD-3-Clause
 
-"""Tests of the coupling layer against a fake coupler: no MPI, YAC or ComIn.
-
-Run from the repository root:
-
-    python -m unittest discover -s test/python
-"""
+"""Tests of the coupling layer against a fake coupler: no MPI, YAC or ComIn."""
 
 from __future__ import annotations
 
-import sys
 import unittest
 from datetime import datetime, timedelta
-from pathlib import Path
 
 import numpy as np
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "python"))
-
-from ebfm_comin.coupling import (  # noqa: E402
+from ebfm_comin.coupling import (
     AtmosphereForcing, Coupling, CouplingError, Setup, coupler,
     parse_datetime)
-from ebfm_comin.coupling.coupler_base import Coupler  # noqa: E402
-from ebfm_comin.coupling.coupling_ebfm import FIELD_NAMES  # noqa: E402
+from ebfm_comin.coupling.coupler_base import Coupler
+from ebfm_comin.coupling.coupling_ebfm import FIELD_NAMES
 
 START = datetime(2014, 6, 1)
 STEP = timedelta(minutes=5)

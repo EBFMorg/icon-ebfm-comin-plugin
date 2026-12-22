@@ -2,9 +2,9 @@
 #
 # SPDX-License-Identifier: BSD-3-Clause
 
-# The plugin is pure Python and needs no build. This project only sets up its
-# tests: the unit tests of the coupling layer, and replay tests that run the
-# plugin in ComIn's replay tool against a stand-in for EBFM.
+# The plugin is pure Python and needs no build. This project only sets up the
+# replay tests, which run the plugin in ComIn's replay tool against a stand-in
+# for EBFM, with ComIn's CMake functions for replay tests (tox -e replay).
 
 cmake_minimum_required(VERSION 3.18)
 project(ebfm_comin
@@ -27,12 +27,6 @@ find_library(COMIN_PYTHON_ADAPTER python_adapter
 set(PLUGIN_SCRIPT "${CMAKE_CURRENT_SOURCE_DIR}/python/ebfm_comin_plugin.py")
 set(REPLAY_DIR "${CMAKE_CURRENT_SOURCE_DIR}/test/replay")
 set(STANDIN "${Python3_EXECUTABLE} ${REPLAY_DIR}/ebfm_standin.py")
-
-add_test(
-  NAME coupling_layer_unit_tests
-  COMMAND "${Python3_EXECUTABLE}" -m unittest discover
-          -s "${CMAKE_CURRENT_SOURCE_DIR}/test/python"
-)
 
 # Adds a replay test with the plugin and the plugin providing its input
 function(add_plugin_replay_test name)
