@@ -7,7 +7,7 @@
 # venv: mpi4py, yaxt, YAC with its Python bindings, and ComIn with its Python
 # adapter and replay tool. Run it with an environment script sourced:
 #
-#   source env/local.sh
+#   source path/to/your_env.sh    # e.g. env/github.sh
 #   env/build_dependencies.sh [step ...]
 #
 # Steps: venv yaxt yac comin (default: all, in this order). The build trees

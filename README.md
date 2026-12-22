@@ -18,19 +18,11 @@ A ComIn plugin, in Python, that couples ICON to the firn model [EBFM](https://gi
 
 ## Environment
 
-ICON, the plugin, the replay tool and EBFM have to use one MPI and one YAC library. `env/build_dependencies.sh` builds yaxt, YAC (3.22 or newer, with its Python bindings), mpi4py and ComIn (1.0, with its Python adapter and replay tool) into a single prefix, which is also the Python venv the plugin runs in. The machine-specific paths are in one environment script per machine, [`env/local.sh`](env/local.sh) for a Linux machine with the system's OpenMPI; edit or override its variables for yours.
+ICON, the plugin, the replay tool and EBFM have to use one MPI and one YAC library. `env/build_dependencies.sh` builds yaxt, YAC (3.22 or newer, with its Python bindings), mpi4py and ComIn (1.0, with its Python adapter and replay tool) into a single prefix, which is also the Python venv the plugin runs in. The machine-specific settings go into an environment script for your machine, which sets the prefix (`EBFM_COMIN_PREFIX`), the source directories (`YAXT_SRC_DIR`, `YAC_SRC_DIR`, `COMIN_SRC_DIR`), the MPI compiler wrappers (`CC`, `CXX`, `FC`) and a Python with a shared libpython (`PYTHON_BASE`), and activates the venv once it exists. [`env/github.sh`](env/github.sh), the one CI uses, is an example:
 
 ```sh
-source env/local.sh
+source path/to/your_env.sh
 env/build_dependencies.sh
-```
-
-ICON is then built against the YAC, yaxt and ComIn of that prefix, so that it shares them with the plugin. This needs `config/generic/gcc.external-yac-cmake` in the ICON source tree, which the ICON branch `terradt-comin` has:
-
-```sh
-source env/local.sh
-env/configure_icon.sh
-make -C $ICON_BUILD_DIR -j 8
 ```
 
 ## Run Tests
@@ -38,7 +30,7 @@ make -C $ICON_BUILD_DIR -j 8
 The first run downloads ComIn's `test_nwp_R02B04` replay data from [gitlab.dkrz.de](https://gitlab.dkrz.de), so it needs network access. ComIn's installed CMake package is not usable (its targets are exported as `ComIn::ComIn::ComIn`), so the tests use ComIn's build tree, which has to be given as `-D`:
 
 ```sh
-source env/local.sh
+source path/to/your_env.sh
 mkdir build && cd build && cmake .. -DComIn_DIR=$EBFM_COMIN_PREFIX/build/comin && ctest
 ```
 
@@ -54,7 +46,7 @@ mkdir build && cd build && cmake .. -DComIn_DIR=$EBFM_COMIN_PREFIX/build/comin &
 The real EBFM can take the place of `ebfm_standin.py` in the `ebfm_comin_coupled` replay test. It runs against the fake ICON data of `fake_icon_fields.py`, exchanges all 9 fields over 5 coupling steps, and uses the YAC of the environment above, so it is installed into the same venv:
 
 ```sh
-source env/local.sh
+source path/to/your_env.sh
 pip install /path/to/your/EBFM/checkout
 ```
 
@@ -79,26 +71,17 @@ mpiexec -n 1 $EBFM_COMIN_PREFIX/bin/comin_replay ebfm_comin_coupled.nml \
 * `--time-step PT5M` must match ICON's time step in the replay data
 * the directories `output` and `out` must exist
 
-## Run the plugin in ICON
+## Use the plugin in ICON
 
-[`test/icon/run_ape.sh`](test/icon/run_ape.sh) runs ICON (built as in [Environment](#environment)) for 3 hours as an aquaplanet with AES physics, which needs no input data but a global R02B04 grid (`ICON_APE_GRID` in the environment script). With `--plugin yes` it loads the plugin and [`test/icon/check_icon.py`](test/icon/check_icon.py), and runs `ebfm_standin.py` as EBFM. With `--plugin no` it runs ICON alone in the same configuration. [`test/icon/compare_output.py`](test/icon/compare_output.py) then checks that the plugin leaves ICON's output bitwise unchanged:
+What ICON needs for the plugin:
 
-```sh
-source env/local.sh
-test/icon/run_ape.sh --plugin yes
-test/icon/run_ape.sh --plugin no
-python test/icon/compare_output.py $ICON_BUILD_DIR/experiments/ebfm_comin_ape_yes $ICON_BUILD_DIR/experiments/ebfm_comin_ape_no
-```
-
-In the log of the run with the plugin (`run.log` in its run directory), `check_icon.py` reports that ComIn exposes all 9 variables the plugin reads (the full list is written to `comin_variables.txt`) and that its own YAC handle sees ICON's components, i.e. that the plugin works on ICON's YAC instance. The stand-in reports the range of every field it receives in each of the 3 hourly exchanges.
-
-What ICON needs for the plugin, as `run_ape.sh` sets it up:
-
+- ICON built against the YAC, yaxt and ComIn of the prefix above, so that it shares them with the plugin (with `config/generic/gcc.external-yac-cmake` from ICON's `terradt` branch, `--with-external-yac --with-external-yaxt --enable-comin=external`);
+- the AES physics, which provides the fields the plugin reads;
 - some `coupled_to_*` switch in `coupling_mode_nml`, so that ICON initialises YAC; `coupled_to_output = .true.` needs no partner;
 - a `coupling.yaml` that couples the plugin's component `ebfm_comin` on grid `icon_atmos_grid` to EBFM, with a source lag of 1;
 - one `comin_plugin_nml` group with `plugin_library` set to ComIn's Python adapter (`libpython_adapter.so`) and `options` to the path of [`python/ebfm_comin_plugin.py`](python/ebfm_comin_plugin.py).
 
-Known problem: with YAC 3.22 the run with the plugin completes, but an ICON process aborts afterwards, during ICON's clean-up of YAC, with a failed assertion in yaxt (`xt_mpi_comm_get_internal_attr`). Importing the `yac` Python module registers `yac_cfinalize` to run when the Python interpreter ends, and ComIn's Python adapter ends it before ICON cleans up YAC. The output of the run is complete.
+Known problem: with YAC 3.22 and 3.23 the run with the plugin completes, but an ICON process aborts afterwards, during ICON's clean-up of YAC, with a failed assertion in yaxt (`xt_mpi_comm_get_internal_attr`). Importing the `yac` Python module registers `yac_cfinalize` to run when the Python interpreter ends, and ComIn's Python adapter ends it before ICON cleans up YAC. The output of the run is complete.
 
 ### pre-commit
 
