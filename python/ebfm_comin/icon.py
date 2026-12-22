@@ -67,7 +67,7 @@ class Plugin:
         instance_id = comin.descrdata_get_global().yac_instance_id
         # Now, before ICON defines its components and so ends the
         # registration of components.
-        self._coupling = Coupling(options.component_name, instance_id)
+        self._coupling_to_ebfm = Coupling(options.component_name, instance_id)
         self._variables: dict[str, comin.variable] = {}
         self._num_cells = 0
 
@@ -85,17 +85,17 @@ class Plugin:
 
     def _define(self) -> None:
         self._num_cells = comin.descrdata_get_domain(DOMAIN).cells.ncells
-        self._coupling.define(
+        self._coupling_to_ebfm.define(
             num_cells=self._num_cells,
             timestep=timedelta(
                 seconds=comin.descrdata_get_timesteplength(DOMAIN)))
 
     def _check(self) -> None:
-        self._coupling.check()
+        self._coupling_to_ebfm.check()
 
     def _send(self) -> None:
         forcing = AtmosphereForcing(**{
             field: _cells(variable, self._num_cells)
             for field, variable in self._variables.items()})
-        self._coupling.send(
+        self._coupling_to_ebfm.send(
             parse_datetime(comin.current_get_datetime()), forcing)
