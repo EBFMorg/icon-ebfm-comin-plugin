@@ -93,7 +93,13 @@ What ICON needs for the plugin:
 - one `comin_plugin_nml` group with `plugin_library` set to ComIn's Python adapter (`libpython_adapter.so`) and `options` to the path of [`python/ebfm_comin_plugin.py`](python/ebfm_comin_plugin.py);
 - EBFM 0.10.0 or newer on the other side of the coupling.
 
-Known problem: with YAC 3.22 and 3.23 the run with the plugin completes, but an ICON process aborts afterwards, during ICON's clean-up of YAC, with a failed assertion in yaxt (`xt_mpi_comm_get_internal_attr`). Importing the `yac` Python module registers `yac_cfinalize` to run when the Python interpreter ends, and ComIn's Python adapter ends it before ICON cleans up YAC. The output of the run is complete.
+Expected exit code: until a YAC release contains YAC merge request [!781](https://gitlab.dkrz.de/YAC/YAC-dev/-/merge_requests/781) (YAC 3.22 and 3.23 do not), every ICON run with the plugin ends with a non-zero exit code. After the last time step, when the run has finished and its output is complete, an ICON process aborts with SIGABRT (signal 6) during ICON's clean-up of YAC, and `mpiexec` exits with code 134. The abort is recognised by this yaxt assertion at the end of the log:
+
+```
+xt_mpi_comm_get_internal_attr: Assertion `xt_mpi_comm_internal_keyval != MPI_KEYVAL_INVALID' failed.
+```
+
+A job script should therefore not treat exit code 134 alone as a failed run, but check that the output is complete, or that the log reaches the last time step before the assertion. The cause: importing the `yac` Python module registers `yac_cfinalize` to run when the Python interpreter ends, and ComIn's Python adapter ends it before ICON cleans up YAC. !781 fixes this, and the abort goes away with a YAC release that contains it.
 
 ### pre-commit
 
