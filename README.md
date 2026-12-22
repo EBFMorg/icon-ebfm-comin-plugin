@@ -6,7 +6,7 @@ SPDX-License-Identifier: BSD-3-Clause
 
 # ICON EBFM ComIn Plugin
 
-A ComIn plugin, in Python, that couples ICON to the firn model [EBFM](https://github.com/EBFMorg/EBFM) through YAC: it sends ICON's near-surface state to EBFM at the end of every ICON time step. The parts of the TerraDT coupling that a ComIn plugin cannot take over, and why, are listed in [`doc/comin_gaps.md`](doc/comin_gaps.md).
+A ComIn plugin, in Python, that couples ICON to the firn model [EBFM](https://github.com/EBFMorg/EBFM) through YAC: it sends ICON's near-surface state to EBFM at the end of every ICON time step.
 
 ## Layout
 
@@ -43,29 +43,30 @@ env/build_dependencies.sh
 tox -e replay
 ```
 
-`tox -e replay` sets up the replay tests with ComIn's CMake functions and runs them with `ctest`. The first run downloads ComIn's `test_nwp_R02B04` replay data from [gitlab.dkrz.de](https://gitlab.dkrz.de), so it needs network access. ComIn's installed CMake package is not usable (its targets are exported as `ComIn::ComIn::ComIn`), so the tests use ComIn's build tree.
-
-| replay test | checks |
-| --- | --- |
-| `ebfm_comin_coupled` | the plugin sends every field at every exchange, and the stand-in receives the values `fake_icon_fields.py` wrote |
-| `ebfm_comin_uncoupled` | a run with nothing coupled to the plugin stops with a configuration error |
-| `ebfm_comin_src_lag0` | a source lag other than 1 stops the run at the first exchange |
+[`test/python/test_replay.py`](test/python/test_replay.py) runs ComIn's replay tool from `EBFM_COMIN_PREFIX` on ComIn's recording `test_nwp_R02B04` of an NWP run. The first run downloads the recording from [gitlab.dkrz.de](https://gitlab.dkrz.de) into pytest's cache, so it needs network access. The tests check that the plugin sends every field at every exchange and the stand-in receives the values `fake_icon_fields.py` wrote, that a run with nothing coupled to the plugin stops with a configuration error, and that a source lag other than 1 stops the run at the first exchange.
 
 ## Run Plugin with fake data and real EBFM
 
-The real EBFM can take the place of `ebfm_standin.py` in the `ebfm_comin_coupled` replay test. It runs against the fake ICON data of `fake_icon_fields.py`, exchanges all 9 fields over 5 coupling steps, and uses the YAC of the environment above, so it is installed into the same venv:
+The real EBFM can take the place of `ebfm_standin.py` in the coupled replay test. It runs against the fake ICON data of `fake_icon_fields.py`, exchanges all 9 fields over 5 coupling steps, and uses the YAC of the environment above, so it is installed into the same venv:
 
 ```sh
 source path/to/your_env.sh
 pip install /path/to/your/EBFM/checkout
 ```
 
-Run it from the directory of the `ebfm_comin_coupled` test, which `tox -e replay` sets up, with `EBFM_REPO_DIR` pointing at the EBFM checkout for its bundled example mesh and `EBFM_COMIN_REPO_DIR` at this repository:
+Let the coupled replay test write its run directory, with the namelist of the replay tool, to a fixed place:
 
 ```sh
-cd $EBFM_COMIN_REPO_DIR/.tox/replay/tmp/build/ebfm_comin_coupled
+mkdir -p build
+tox -e replay -- -k every_field --basetemp=$PWD/build/replay
+```
+
+Run EBFM from that directory, with `EBFM_REPO_DIR` pointing at the EBFM checkout for its bundled example mesh and `EBFM_COMIN_REPO_DIR` at this repository:
+
+```sh
+cd $EBFM_COMIN_REPO_DIR/build/replay/test_every_field_*current
 rm -rf output out && mkdir output out
-mpiexec -n 1 $EBFM_COMIN_PREFIX/bin/comin_replay ebfm_comin_coupled.nml \
+mpiexec -n 1 $EBFM_COMIN_PREFIX/bin/comin_replay replay.nml \
       : -n 1 ebfm \
           --elmer-mesh "$EBFM_REPO_DIR/examples/elmer_wo_DEM/MESH" \
           --elmer-mesh-crs-epsg 3413 \
