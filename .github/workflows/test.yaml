@@ -10,9 +10,13 @@ concurrency:
   group: test-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  OMPI_MCA_rmaps_base_oversubscribe: 1
+  OMPI_MCA_btl_tcp_if_include: lo
+
 jobs:
-  unit:
-    name: Unit tests (Python ${{ matrix.python-version }})
+  test:
+    name: Tests (Python ${{ matrix.python-version }})
     runs-on: ubuntu-24.04
     strategy:
       matrix:
@@ -22,19 +26,20 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: ${{ matrix.python-version }}
+      - name: Install Open MPI
+        run: |
+          sudo apt-get -qq update
+          sudo apt-get -qq install --no-install-recommends openmpi-bin
       - name: Install tox
         run: |
           python -m pip install --upgrade pip
           pip install tox tox-gh-actions
-      - name: Run unit tests
-        run: tox -e unit
+      - name: Run tests
+        run: tox
 
-  yac:
-    name: Tests against YAC
+  ebfm:
+    name: Integration test with EBFM
     runs-on: ubuntu-24.04
-    env:
-      OMPI_MCA_rmaps_base_oversubscribe: 1
-      OMPI_MCA_btl_tcp_if_include: lo
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-python@v6
@@ -47,6 +52,6 @@ jobs:
       - name: Install tox
         run: |
           python -m pip install --upgrade pip
-          pip install tox tox-gh-actions
-      - name: Run tests against YAC
-        run: tox -e yac
+          pip install tox
+      - name: Run integration test
+        run: tox -e ebfm

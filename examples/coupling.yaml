@@ -60,7 +60,7 @@ definitions:
 timestep_unit: ISO_format
 calendar: proleptic-gregorian
 coupling:
-  ## ICON -> EBFM. All 9 fields the plugin defines (coupling_ebfm.py) are listed
+  ## ICON -> EBFM. All 9 fields the plugin defines (coupling.py) are listed
   ## here, not just the 7 EBFM currently treats as "active". Reason: EBFM's
   ## IconAtmo component (src/ebfm/coupling/components/icon_atmo.py) defines
   ## YAC target fields for all 9 unconditionally, and any field it defines

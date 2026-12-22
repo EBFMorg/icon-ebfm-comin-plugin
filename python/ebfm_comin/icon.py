@@ -5,11 +5,11 @@
 """The ComIn side of the plugin: what it takes from ICON, and when.
 
 The only module of the plugin that imports `comin`. It knows ICON's variables
-and entry points and nothing about the coupling library; `coupling` knows the
-coupling library and nothing about ComIn.
+and entry points and nothing about YAC; `coupling` knows YAC and nothing about
+ComIn.
 
 The forcing is read from the AES physics, as ICON's own EBFM coupling on the
-`terradt` branch did. ICON puts at the end of every step, at
+`terradt` branch did. The plugin puts at the end of every ICON step, at
 `EP_ATM_INTEGRATE_AFTER`, where ComIn's clock already shows the end of the
 step.
 """
@@ -23,9 +23,7 @@ import numpy as np
 
 import comin
 
-from ebfm_comin.coupling import (
-    AtmosphereForcing, Coupling, Setup, parse_datetime)
-from ebfm_comin.coupling import coupler
+from ebfm_comin.coupling import AtmosphereForcing, Coupling, parse_datetime
 
 #: The ICON domain the plugin couples
 DOMAIN = 1
@@ -51,9 +49,6 @@ def _parse_options(args: list[str]) -> argparse.Namespace:
         prog="ebfm_comin",
         description="ComIn plugin that couples ICON to EBFM")
     parser.add_argument(
-        "--coupler", choices=sorted(coupler.IMPLEMENTATIONS),
-        default=coupler.DEFAULT_NAME, help="coupling library")
-    parser.add_argument(
         "--component-name", default="ebfm_comin",
         help="name of the plugin's component in the coupling configuration")
     return parser.parse_args(args)
@@ -73,8 +68,7 @@ class Plugin:
         instance_id = comin.descrdata_get_global().yac_instance_id
         # Now, before ICON defines its components and so ends the
         # registration of components.
-        self._coupling = Coupling(
-            options.coupler, options.component_name, instance_id)
+        self._coupling = Coupling(options.component_name, instance_id)
         self._variables: dict[str, comin.variable] = {}
         self._num_cells = 0
 
@@ -92,10 +86,10 @@ class Plugin:
 
     def _define(self) -> None:
         self._num_cells = comin.descrdata_get_domain(DOMAIN).cells.ncells
-        self._coupling.define(Setup(
+        self._coupling.define(
             num_cells=self._num_cells,
             timestep=timedelta(
-                seconds=comin.descrdata_get_timesteplength(DOMAIN))))
+                seconds=comin.descrdata_get_timesteplength(DOMAIN)))
 
     def _check(self) -> None:
         self._coupling.check()
@@ -104,5 +98,5 @@ class Plugin:
         forcing = AtmosphereForcing(**{
             field: _cells(variable, self._num_cells)
             for field, variable in self._variables.items()})
-        self._coupling.partners.ebfm.send(
+        self._coupling.send(
             parse_datetime(comin.current_get_datetime()), forcing)

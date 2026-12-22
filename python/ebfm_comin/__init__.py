@@ -2,8 +2,8 @@
 #
 # SPDX-License-Identifier: BSD-3-Clause
 
-"""ComIn plugin that couples ICON to EBFM.
+"""ComIn plugin that couples ICON to EBFM through YAC.
 
 `icon` is the ComIn side, the only module that imports `comin`; `coupling` is
-the coupling layer, the only package that names a coupling library.
+the side towards YAC, the only module that imports `yac`.
 """

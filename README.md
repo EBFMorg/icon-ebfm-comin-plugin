@@ -12,26 +12,26 @@ A ComIn plugin, in Python, that couples ICON to the firn model [EBFM](https://gi
 
 - [`python/ebfm_comin_plugin.py`](python/ebfm_comin_plugin.py): the script ComIn's Python adapter runs.
 - [`python/ebfm_comin/icon.py`](python/ebfm_comin/icon.py): the ComIn side, the only module that imports `comin`. It reads the AES fields `tas`, `prls`, `prlr`, `sfcwind`, `rsds`, `rlds`, `clt`, `pres_sfc` and `huss`.
-- [`python/ebfm_comin/coupling/`](python/ebfm_comin/coupling): the coupling layer, built like the radiation component of YAC's `examples/coupling_layer`. `coupler_yac.py` is the only module that imports `yac`; `coupling_ebfm.py` is the only one that names EBFM's fields.
-- [`test/`](test): unit tests of the coupling layer, tests against YAC, and replay tests that run the plugin in ComIn's replay tool, each against a stand-in for EBFM.
+- [`python/ebfm_comin/coupling.py`](python/ebfm_comin/coupling.py): the side towards YAC, which sits between the plugin and EBFM. The only module that imports `yac`, and the only one that names EBFM's fields.
+- [`test/`](test): tests of the plugin's coupling against YAC and against the real EBFM, and replay tests that run the plugin in ComIn's replay tool.
 - [`env/`](env): the build of the dependencies of the replay tests and of ICON.
 
 ## Run Tests
 
-The tests run with [tox](https://tox.wiki):
+The tests run with [tox](https://tox.wiki). [`test/yac/icon_standin.py`](test/yac/icon_standin.py) runs the plugin's coupling as ICON and ComIn would, and [`test/replay/ebfm_standin.py`](test/replay/ebfm_standin.py) receives as EBFM and checks every value it gets.
 
 | tox environment | runs | needs |
 | --- | --- | --- |
-| `unit` | the unit tests of the coupling layer, against a fake coupler | Python only |
-| `yac` | the coupling layer against YAC, without ICON and ComIn: [`test/yac/icon_standin.py`](test/yac/icon_standin.py) runs it as ICON and ComIn would, [`test/replay/ebfm_standin.py`](test/replay/ebfm_standin.py) receives as EBFM. Checks that every field arrives unchanged, that nothing coupled and a source lag other than 1 are errors | Open MPI (`mpiexec`, `libmpi`); the `yac` package comes from PyPI |
-| `replay` | the same cases with the plugin itself, in ComIn's replay tool | the environment below |
+| `py311` ... `py314` | the plugin's coupling against YAC, without ICON and ComIn: every field arrives unchanged, nothing coupled and a source lag other than 1 are errors | Open MPI (`mpiexec`, `libmpi`); the `yac` package comes from PyPI |
+| `ebfm` | the plugin's coupling against the real EBFM (from PyPI, with its Greenland example mesh) for 5 coupling steps | the same, and network access for the mesh |
+| `replay` | the plugin itself in ComIn's replay tool, with the cases of `py3xx` | the environment below |
 
 ```sh
-tox -e unit
-tox -e yac
+tox -e py312
+tox -e ebfm
 ```
 
-CI runs `unit` and `yac`.
+CI runs `py311` to `py314` and `ebfm`.
 
 ## Replay tests
 

@@ -25,9 +25,8 @@ import numpy as np
 
 import yac
 
-from ebfm_comin.coupling import AtmosphereForcing, Coupling, Setup
-from ebfm_comin.coupling.coupling import (
-    ICON_CELL_POINTS_NAME, ICON_GRID_NAME)
+from ebfm_comin.coupling import (
+    ICON_CELL_POINTS_NAME, ICON_GRID_NAME, AtmosphereForcing, Coupling)
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "replay"))
 from fake_values import FAKE_FORCING  # noqa: E402
@@ -50,7 +49,7 @@ def main() -> int:
     try:
         if args.config:
             instance.read_config_yaml(args.config)
-        coupling = Coupling("yac", "ebfm_comin", instance.instance_id)
+        coupling = Coupling("ebfm_comin", instance.instance_id)
         instance.def_comp("atmo")
 
         # 4 x 3 cells of 10 degrees around Greenland
@@ -62,7 +61,7 @@ def main() -> int:
             0.5 * (lat[1:] + lat[:-1]), name=ICON_CELL_POINTS_NAME)
         instance.def_datetime(START.isoformat(), END.isoformat())
 
-        coupling.define(Setup(num_cells=points.size, timestep=TIMESTEP))
+        coupling.define(num_cells=points.size, timestep=TIMESTEP)
         instance.sync_def()
         instance.enddef()
         coupling.check()
@@ -73,7 +72,7 @@ def main() -> int:
         when = START
         while when < END:
             when += TIMESTEP
-            coupling.partners.ebfm.send(when, forcing)
+            coupling.send(when, forcing)
     except Exception as error:
         yac.abort(error)
     instance.cleanup()

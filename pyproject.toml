@@ -30,7 +30,7 @@ yac = [
 
 [tool.setuptools]
 package-dir = {"" = "python"}
-packages = ["ebfm_comin", "ebfm_comin.coupling"]
+packages = ["ebfm_comin"]
 
 [tool.pytest.ini_options]
 testpaths = ["test/python"]
