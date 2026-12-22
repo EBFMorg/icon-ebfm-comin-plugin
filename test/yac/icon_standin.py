@@ -52,7 +52,9 @@ def main() -> int:
         coupling = Coupling("ebfm_comin", instance.instance_id)
         instance.def_comp("atmo")
 
-        # 4 x 3 cells of 10 degrees around Greenland
+        # ICON's part: in a run, ICON defines its grid and cell points
+        # (cpl_def_main), and the plugin looks them up by name. Here 4 x 3
+        # cells of 10 degrees around Greenland.
         lon = np.radians(np.arange(-60.0, -19.0, 10.0))
         lat = np.radians(np.arange(55.0, 86.0, 10.0))
         grid = yac.Reg2dGrid(ICON_GRID_NAME, lon, lat)
