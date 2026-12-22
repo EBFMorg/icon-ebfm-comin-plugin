@@ -1,0 +1,35 @@
+# SPDX-FileCopyrightText: 2026 The ICON EBFM ComIn Plugin Authors
+#
+# SPDX-License-Identifier: BSD-3-Clause
+
+# Coupling of the plugin to ebfm_standin.py in the replay tests. The replay
+# data test_nwp_R02B04 runs 25 minutes at a time step of 5 minutes, so with a
+# coupling period of one time step the run has 5 exchanges. Lag 1 on both
+# sides: ICON puts at the end of its step, EBFM gets at the start of its own.
+
+definitions:
+  time_config: &time_config
+    src_lag: 1
+    tgt_lag: 1
+  components:
+    icon: &icon
+      component: ebfm_comin
+      grid: icon_atmos_grid
+    ebfm: &ebfm
+      component: ebfm
+      grid: ebfm_grid
+  interp_stacks:
+    nnn: &nnn
+      interpolation:
+        - nnn:
+            n: 1
+
+timestep_unit: ISO_format
+calendar: proleptic-gregorian
+coupling:
+  - source: *icon
+    target: *ebfm
+    <<: [*time_config, *nnn]
+    coupling_period: PT5M
+    time_reduction: average
+    field: [tas, pr_snow, pr, sfcwind, rsds, rlds, clt, sfcpres, huss]

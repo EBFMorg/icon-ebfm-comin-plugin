@@ -1,0 +1,91 @@
+# SPDX-FileCopyrightText: 2026 The ICON EBFM ComIn Plugin Authors
+#
+# SPDX-License-Identifier: BSD-3-Clause
+
+"""The ComIn side of the plugin: what it takes from ICON, and when.
+
+The only module of the plugin that imports `comin`. It knows ICON's variables
+and entry points and nothing about YAC; `coupling` knows YAC and nothing about
+ComIn.
+
+The forcing is read from the AES physics. The plugin puts at the end of every
+ICON step, at `EP_ATM_INTEGRATE_AFTER`, where ComIn's clock already shows the
+end of the step.
+"""
+
+from __future__ import annotations
+
+from datetime import timedelta
+
+import numpy as np
+
+import comin
+
+from ebfm_comin.coupling import AtmosphereForcing, Coupling, parse_datetime
+
+#: The ICON domain the plugin couples
+DOMAIN = 1
+
+#: The ICON variable (as ComIn names it) behind every field of
+#: `AtmosphereForcing`. The AES physics registers `ssfl` as `prls`, `rsfl` as
+#: `prlr` and `aclcov` as `clt` (`mo_aes_phy_memory.f90`).
+ICON_VARIABLES = {
+    "tas": "tas",
+    "pr_snow": "prls",
+    "pr": "prlr",
+    "sfcwind": "sfcwind",
+    "rsds": "rsds",
+    "rlds": "rlds",
+    "clt": "clt",
+    "sfcpres": "pres_sfc",
+    "huss": "huss",
+}
+
+
+def _cells(variable: comin.variable, num_cells: int) -> np.ndarray:
+    """A 2D ICON variable as one value per cell of this process, in ICON's
+    order of cells (index within a block first)."""
+    return np.ravel(variable.to_3d, order="F")[:num_cells].copy()
+
+
+class Plugin:
+    """The plugin, created once when ICON loads it."""
+
+    def __init__(self):
+        self._coupling_to_ebfm: Coupling | None = None
+        self._variables: dict[str, comin.variable] = {}
+        self._num_cells = 0
+
+        comin.EP_SECONDARY_CONSTRUCTOR(self._request_variables)
+        comin.EP_ATM_CPL_DEFCOMP_BEFORE(self._register)
+        comin.EP_ATM_CPL_DEFCOMP_AFTER(self._define)
+        comin.EP_ATM_CPL_ENDDEF_AFTER(self._check)
+        comin.EP_ATM_INTEGRATE_AFTER(self._send)
+
+    def _request_variables(self) -> None:
+        self._variables = {
+            field: comin.var_get(
+                [comin.EP_ATM_INTEGRATE_AFTER], (name, DOMAIN),
+                comin.COMIN_FLAG_READ)
+            for field, name in ICON_VARIABLES.items()}
+
+    def _register(self) -> None:
+        self._coupling_to_ebfm = Coupling(
+            comin.descrdata_get_global().yac_instance_id)
+
+    def _define(self) -> None:
+        self._num_cells = comin.descrdata_get_domain(DOMAIN).cells.ncells
+        self._coupling_to_ebfm.define(
+            num_cells=self._num_cells,
+            timestep=timedelta(
+                seconds=comin.descrdata_get_timesteplength(DOMAIN)))
+
+    def _check(self) -> None:
+        self._coupling_to_ebfm.check()
+
+    def _send(self) -> None:
+        forcing = AtmosphereForcing(**{
+            field: _cells(variable, self._num_cells)
+            for field, variable in self._variables.items()})
+        self._coupling_to_ebfm.send(
+            parse_datetime(comin.current_get_datetime()), forcing)
