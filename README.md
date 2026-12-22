@@ -47,7 +47,7 @@ tox -e replay
 
 ## Run Plugin with fake data and real EBFM
 
-The real EBFM can take the place of `ebfm_standin.py` in the coupled replay test. It runs against the fake ICON data of `fake_icon_fields.py`, exchanges all 9 fields over 5 coupling steps, and uses the YAC of the environment above, so it is installed into the same venv:
+The real EBFM (0.10.0 or newer) can take the place of `ebfm_standin.py` in the coupled replay test. It runs against the fake ICON data of `fake_icon_fields.py`, exchanges all 9 fields over 5 coupling steps, and uses the YAC of the environment above, so it is installed into the same venv:
 
 ```sh
 source path/to/your_env.sh
@@ -90,7 +90,8 @@ What ICON needs for the plugin:
 - the AES physics, which provides the fields the plugin reads;
 - some `coupled_to_*` switch in `coupling_mode_nml`, so that ICON initialises YAC; `coupled_to_output = .true.` needs no partner;
 - a `coupling.yaml` that couples the plugin's component `ebfm_comin` on grid `icon_atmos_grid` to EBFM, with a source lag of 1;
-- one `comin_plugin_nml` group with `plugin_library` set to ComIn's Python adapter (`libpython_adapter.so`) and `options` to the path of [`python/ebfm_comin_plugin.py`](python/ebfm_comin_plugin.py).
+- one `comin_plugin_nml` group with `plugin_library` set to ComIn's Python adapter (`libpython_adapter.so`) and `options` to the path of [`python/ebfm_comin_plugin.py`](python/ebfm_comin_plugin.py);
+- EBFM 0.10.0 or newer on the other side of the coupling.
 
 Known problem: with YAC 3.22 and 3.23 the run with the plugin completes, but an ICON process aborts afterwards, during ICON's clean-up of YAC, with a failed assertion in yaxt (`xt_mpi_comm_get_internal_attr`). Importing the `yac` Python module registers `yac_cfinalize` to run when the Python interpreter ends, and ComIn's Python adapter ends it before ICON cleans up YAC. The output of the run is complete.
 
