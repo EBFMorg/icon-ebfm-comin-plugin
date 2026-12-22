@@ -28,4 +28,4 @@ def test_every_field_has_units_and_a_standard_name():
 
 def test_icon_without_yac_is_a_configuration_error():
     with pytest.raises(CouplingError, match="coupled_to_output"):
-        Coupling("ebfm_comin", -1)
+        Coupling(-1)

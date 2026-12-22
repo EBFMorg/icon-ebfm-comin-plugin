@@ -49,7 +49,7 @@ def main() -> int:
     try:
         if args.config:
             instance.read_config_yaml(args.config)
-        coupling = Coupling("ebfm_comin", instance.instance_id)
+        coupling = Coupling(instance.instance_id)
         instance.def_comp("atmo")
 
         # ICON's part: in a run, ICON defines its grid and cell points

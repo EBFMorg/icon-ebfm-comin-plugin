@@ -15,7 +15,6 @@ end of the step.
 
 from __future__ import annotations
 
-import argparse
 from datetime import timedelta
 
 import numpy as np
@@ -43,16 +42,6 @@ ICON_VARIABLES = {
 }
 
 
-def _parse_options(args: list[str]) -> argparse.Namespace:
-    parser = argparse.ArgumentParser(
-        prog="ebfm_comin",
-        description="ComIn plugin that couples ICON to EBFM")
-    parser.add_argument(
-        "--component-name", default="ebfm_comin",
-        help="name of the plugin's component in the coupling configuration")
-    return parser.parse_args(args)
-
-
 def _cells(variable: comin.variable, num_cells: int) -> np.ndarray:
     """A 2D ICON variable as one value per cell of this process, in ICON's
     order of cells (index within a block first)."""
@@ -62,16 +51,13 @@ def _cells(variable: comin.variable, num_cells: int) -> np.ndarray:
 class Plugin:
     """The plugin, created once when ICON loads it."""
 
-    def __init__(self, args: list[str]):
-        options = _parse_options(args)
-        instance_id = comin.descrdata_get_global().yac_instance_id
-        # Now, before ICON defines its components and so ends the
-        # registration of components.
-        self._coupling_to_ebfm = Coupling(options.component_name, instance_id)
+    def __init__(self):
+        self._coupling_to_ebfm: Coupling | None = None
         self._variables: dict[str, comin.variable] = {}
         self._num_cells = 0
 
         comin.EP_SECONDARY_CONSTRUCTOR(self._request_variables)
+        comin.EP_ATM_CPL_DEFCOMP_BEFORE(self._register)
         comin.EP_ATM_CPL_DEFCOMP_AFTER(self._define)
         comin.EP_ATM_CPL_ENDDEF_AFTER(self._check)
         comin.EP_ATM_INTEGRATE_AFTER(self._send)
@@ -82,6 +68,10 @@ class Plugin:
                 [comin.EP_ATM_INTEGRATE_AFTER], (name, DOMAIN),
                 comin.COMIN_FLAG_READ)
             for field, name in ICON_VARIABLES.items()}
+
+    def _register(self) -> None:
+        self._coupling_to_ebfm = Coupling(
+            comin.descrdata_get_global().yac_instance_id)
 
     def _define(self) -> None:
         self._num_cells = comin.descrdata_get_domain(DOMAIN).cells.ncells

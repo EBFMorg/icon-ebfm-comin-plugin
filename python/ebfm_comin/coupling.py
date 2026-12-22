@@ -12,13 +12,13 @@ entry point:
 
 | stage             | entry point                            |
 | ----------------- | -------------------------------------- |
-| `Coupling(...)`   | plugin load, before ICON's components  |
+| `Coupling(...)`   | `EP_ATM_CPL_DEFCOMP_BEFORE`            |
 | `Coupling.define` | `EP_ATM_CPL_DEFCOMP_AFTER`             |
 | `Coupling.check`  | `EP_ATM_CPL_ENDDEF_AFTER`              |
 | `Coupling.send`   | `EP_ATM_INTEGRATE_AFTER`               |
 
-The component is registered when the plugin is loaded, because ICON's own
-component definition ends the registration of components. The plugin works on
+The component is registered before ICON defines its own components, because
+that definition ends the registration of components. The plugin works on
 ICON's own YAC instance, so the `yac` Python bindings must resolve to the same
 shared YAC library as ICON. Needs YAC 3.22 or newer.
 """
@@ -34,6 +34,9 @@ import numpy as np
 import yac
 
 _logger = logging.getLogger(__name__)
+
+#: The plugin's YAC component, as coupling configurations name it
+COMPONENT_NAME = "ebfm_comin"
 
 #: ICON's grid and the points on it the plugin's fields live on
 #: (`mo_coupling_utils.f90`)
@@ -109,28 +112,27 @@ assert set(FIELD_NAMES) == set(FIELD_CONVENTIONS)
 class Coupling:
     """The plugin's coupling to EBFM, for the duration of an ICON run."""
 
-    def __init__(self, comp_name: str, instance_id: int):
-        """Register the plugin's component `comp_name` with the YAC instance
-        ICON initialised (`instance_id`, -1 if none)."""
+    def __init__(self, instance_id: int):
+        """Register the plugin's component with the YAC instance ICON
+        initialised (`instance_id`, -1 if none)."""
         if instance_id < 0:
             raise CouplingError(
-                f"[{comp_name}] ICON has not initialised YAC; set one of the "
-                "coupled_to_* switches in coupling_mode_nml (coupled_to_output "
-                "needs no partner)")
-        self.comp_name = comp_name
+                f"[{COMPONENT_NAME}] ICON has not initialised YAC; set one of "
+                "the coupled_to_* switches in coupling_mode_nml "
+                "(coupled_to_output needs no partner)")
         self._instance = yac.YAC.from_id(instance_id)
-        self._comp = self._instance.predef_comp(comp_name)
+        self._comp = self._instance.predef_comp(COMPONENT_NAME)
         self._fields: dict[str, yac.Field] = {}
         self._coupled: dict[str, yac.Field] = {}
 
     def _error(self, message: str) -> CouplingError:
-        return CouplingError(f"[{self.comp_name}] configuration: {message}")
+        return CouplingError(f"[{COMPONENT_NAME}] configuration: {message}")
 
     def _log(self, message: str) -> None:
         """Report something, once for the component rather than per process.
         """
         if self._comp.rank == 0:
-            _logger.info("[%s] %s", self.comp_name, message)
+            _logger.info("[%s] %s", COMPONENT_NAME, message)
 
     def define(self, num_cells: int, timestep: timedelta) -> None:
         """Define one field per entry of `AtmosphereForcing` on ICON's cell
@@ -158,7 +160,7 @@ class Coupling:
                 yac.TimeUnit.SECOND)
             # The bindings take the metadata as bytes and every name as str.
             self._instance.def_field_metadata(
-                self.comp_name, ICON_GRID_NAME, name,
+                COMPONENT_NAME, ICON_GRID_NAME, name,
                 f"units: {units}\nstandard_name: {standard_name}".encode())
         self._log(f"fields defined on {ICON_GRID_NAME}/{ICON_CELL_POINTS_NAME}"
                   f", time step {timestep}")
@@ -171,7 +173,7 @@ class Coupling:
                      if field.role != yac.ExchangeType.SOURCE]
         if len(uncoupled) == len(self._fields):
             raise self._error(
-                f"no couple takes any field of {self.comp_name}; the plugin "
+                f"no couple takes any field of {COMPONENT_NAME}; the plugin "
                 f"offers {', '.join(FIELD_NAMES)}")
         if uncoupled:
             self._log(f"not coupled, nobody receives: {', '.join(uncoupled)}")
